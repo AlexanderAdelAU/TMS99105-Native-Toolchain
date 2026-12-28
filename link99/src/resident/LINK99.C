@@ -574,7 +574,9 @@ load() {
                    putint(xrsym + VAL, field);
                    break;
 
-      case EPOINT: if(pgmod) if(type == PREL) {
+      case EPOINT: if(type == ABS)		/* EQU constant: resolve() */
+                     field = field - cbase;	/* adds cbase back, so it */
+                   else if(pgmod) if(type == PREL) {	/* stays as it is */
                      field = field - cbase;	/* resolve() adds it back */
                      type = ABS;
                      }

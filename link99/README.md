@@ -17,6 +17,7 @@ The development method deliberately follows the successful FileEdit project: beg
 - File names are 8.3 on the SBC: `OVL_PASTE.R99` on a command line opens `OVL_PAST.R99`, so such modules must be on the SBC under the cut name. `pack99.ps1` (see [`../pack99`](../pack99/)) cuts names the same way, so packed files arrive right.
 - `-Ymap` reads the same OVL99 overlay map as the Windows `link99 -Y` (module page overlay entries; `pub=routine`; `:tail`; `guest`; `window`), places the map modules, renames published entries `~name`, and writes `OVL_TABLE` and the thunks itself (no `OVLGLUE.R99`), with the same checks. Not on the SBC: page spans (`lo-hi`). Limits: 36 modules, 24 overlays, 40 entries.
 - `EXT+offset` references (`@OVL_TABLE+2`) keep their offset (up to 32 per program).
+- An absolute entry point (R99 `ENT` of an `EQU` constant) resolves to its value, as in the Windows `link99` 3.10.5. It used to get the module base added.
 - Tests (each makes a Windows reference from the same arguments):
   - `tests/paged`: a `-P` overlay, `LINK99 @T2.LNK` with a CTEST of your own.
   - `tests/ovly`: the OVL99 hello demo with `-Y` (`make_test_ovly.ps1`, then `LINK99 @HELLO.LNK` and `HELLO`).

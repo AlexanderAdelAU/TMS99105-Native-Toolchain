@@ -110,7 +110,11 @@ asmline() {
 					} else {
 						if (sympoint->symflg & DUPBIT)
 							markerr('D');
-						if (sympoint->symflg & ENTBIT) {
+						/* An ENT label takes this pass's pc; an EQU
+						 * or SET label keeps the value it is given. */
+						if ((sympoint->symflg & ENTBIT)
+								&& !((opattr & PSOP)
+								&& (opcode == 1 || opcode == 0x000A))) {
 							sympoint->symvalu = pc;
 							relflg = TRUE;
 						}
@@ -483,7 +487,7 @@ char *label;
 		if (pass == 1) {
 			switch (slookup(label)) {
 			case 0: /* found - symbol already defined by its label */
-				sympoint->symflg |= (ENTBIT | RELBIT);
+				sympoint->symflg |= ENTBIT;	/* keeps its RELBIT: an EQU constant stays absolute */
 				break;
 			case -1: /* not found - forward ref or ENT before label */
 				if (addsym(label) == -1) {

@@ -82,5 +82,8 @@ R99 is built as `R99.EXE`, like SMALLC99, LINK99 and FileEdit, instead of the fl
 - **A name that is both `EXT` and `ENT`** is an `M` error, in either order. It used to
   get a garbage reference chain. FileEdit's `OVL_VIEW.C` declared `extern vfind();` and
   then defined `vfind()`; the `extern` line is removed.
-- Still to do: `ENT` of an `EQU` constant gives a false `M` on the `EQU` line, and the
-  entry is exported as relocatable, so the linker adds the module base to it.
+- **`ENT` of an `EQU` constant** exports the constant as it is (an absolute entry).
+  It used to give a false `M` on the `EQU` line, and the entry was exported as
+  relocatable, so the linker added the module base to it. An `EQU` of a label
+  (`R EQU lab`) stays relocatable. It needs SBC LINK99 from this change or the
+  Windows link99 3.10.5: older linkers get the value wrong.
