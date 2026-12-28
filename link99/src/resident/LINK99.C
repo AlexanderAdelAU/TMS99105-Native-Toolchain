@@ -568,13 +568,17 @@ load() {
 
       case  CHAIN: if(!xrsym) error("- CHAIN without XCHAIN");
                    field = pglin(field);
+                   if(!field)	/* 0 ends a chain: it cannot be a slot */
+                     error2("- External reference in the first word of ", modname);
                    ovf = codegetw(field);	/* EXT+n: the n */
                    if(ovf) xadd(field, ovf);
                    codeputw(field, getint(xrsym + VAL));
                    putint(xrsym + VAL, field);
                    break;
 
-      case EPOINT: if(pgmod) if(type == PREL) {
+      case EPOINT: if(type == ABS)		/* EQU constant: resolve() */
+                     field = field - cbase;	/* adds cbase back, so it */
+                   else if(pgmod) if(type == PREL) {	/* stays as it is */
                      field = field - cbase;	/* resolve() adds it back */
                      type = ABS;
                      }

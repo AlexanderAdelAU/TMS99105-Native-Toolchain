@@ -45,7 +45,6 @@ extern int ebdirty;
 extern int edflag;
 extern edvcol();
 extern edxcol();
-extern vfind();
 extern int fsexist;
 
 /* Editor gutter: five right-aligned digits plus one separator space. */
