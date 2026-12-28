@@ -92,3 +92,7 @@ progname[SYMLEN];
 unsigned nssymbols;
 unsigned itemflg[3];
 unsigned symptr[3];
+
+/*  From R99REL.c, which is now an overlay (OVL_REL.c): overlay data
+    must stay resident.  */
+int nxref;

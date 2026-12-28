@@ -1,0 +1,7 @@
+; OVL_SYMC.A99 -- marker for overlay SYM, segment C (>C000), page 2
+; Holds no bytes: it gives the SYM row its segment.  The symbol table
+; (R99CFG.h, SYMBOLS entries) is cleared by main() at run time.
+	AORG	0C000H
+SYMC:
+	ENT	SYMC
+	END

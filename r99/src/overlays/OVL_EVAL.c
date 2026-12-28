@@ -1,3 +1,12 @@
+#asm
+	AORG 0A000H
+#endasm
+
+/*
+** OVL_EVAL.c -- HOT overlay, >A000: expressions (R99EVAL.c; markerr() is
+** now resident, in mess.c)
+*/
+
 /*
  TMS9900/99105  Cross-Assembler  v. 1.0
 
@@ -263,19 +272,3 @@ char operator;
 		return RPREN;
 	}
 }
-
-/*
- Function to mark up an error in the line if one isn't
- already marked up.  The error code letter comes in
- through letter.
- */
-
-markerr(letter)
-char letter;
-{
-	if (errcode == ' ') {
-		errcode = letter;
-		errcount++;
-	}
-}
-

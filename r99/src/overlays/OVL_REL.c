@@ -1,3 +1,12 @@
+#asm
+	AORG 0B000H
+#endasm
+
+/*
+** OVL_REL.c -- HOT overlay, >B000: object output (R99REL.c).  The
+** once-per-module records are in OVL_INC.c.
+*/
+
 /*
  **  General rel interface routines
  */
@@ -36,7 +45,7 @@ struct xrefnode {
 	unsigned next;
 };
 
-int nxref;
+extern int nxref;	/*  in R99DATA.c: overlay data stays resident  */
 extern alloc();
 
 /* Called at the start of pass-2 object output.  EXT values must start at
@@ -75,63 +84,6 @@ unsigned loc;
 	xp->next = sp->symvalu;
 	sp->symvalu = u;
 	nxref = nxref + 1;
-}
-
-/* Emit one EXT "XREFS" + XCHAIN(count,name) + CHAIN(loc)* group. */
-xref_group(sp)
-struct symbtbl *sp;
-{
-	unsigned u;
-	int count;
-	struct xrefnode *xp;
-
-	count = 0;
-	u = sp->symvalu;
-	while (u != 0) {
-		xp = u;
-		count = count + 1;
-		u = xp->next;
-	}
-
-	item = EXT;
-	memcpy(symbol, REL99_EXT_XREFS, SYMLEN);
-	putrel();
-
-	item  = XCHAIN;
-	type  = ABS;
-	field = count;
-	memcpy(symbol, sp->symname, SYMLEN);
-	putrel();
-
-	u = sp->symvalu;
-	while (u != 0) {
-		xp = u;
-		item  = CHAIN;
-		type  = PREL;
-		field = xp->loc;
-		putrel();
-		u = xp->next;
-	}
-
-	/* Restore the normal external-symbol value for listings/diagnostics. */
-	sp->symvalu = 0;
-}
-
-/* Emit every used external symbol's accumulated reference chain. */
-xref_emit() {
-	int i;
-	struct symbtbl *sp;
-
-	if (pass < 2)
-		return;
-
-	i = 0;
-	while (i < nssymbols) {
-		sp = symtbl + i;
-		if ((sp->symflg & EXTBIT) && sp->symvalu != 0)
-			xref_group(sp);
-		i = i + 1;
-	}
 }
 
 /*
@@ -184,80 +136,6 @@ relout()
 		rflush(&hexbuf);
 		return NO;
 	}
-}
-
-/*
- Output the module header consisting of Common size and 
- Programme Indicator.
- */
-relhead() {
-	xref_reset();       /* start a fresh reference list for this module */
-	outrem = 8; /* initialise */
-	outchunk = 0;
-	item = PNAME; /* programme name */
-	field = 0;
-	/* strcpy(symbol,progname); *//* copy name over */
-	memcpy(symbol, progname, SYMLEN);
-	putrel();
-
-	/* now output all the entry symbols this module can resolve */
-	entnam();
-
-	/* data size */
-	item = DSIZE; /* zero this not supported */
-	type = 0;
-	field = 0;
-	putrel();
-
-	/*  programme size */
-
-	item = PSIZE;
-	type = PREL;
-	field = progsize; /* high value of programme counter */
-	putrel();
-
-}
-/*
- Output the entry symbols - assume symbols not sorted
- */
-entnam() {
-	int n, t;
-	/*	n = nssymbols;  /*sortsym(NOSORT);	/*Get number of sorted symbols */
-	n = SYMBOLS;
-	sympoint = symtbl; /* begin at start of table */
-	while (n > 0) { /* begin looking for ent symbols */
-		if (sympoint->symflg & ENTBIT) {
-			item = ENAME; /* entry table for this module */
-			memcpy(symbol, sympoint->symname, SYMLEN);
-			putrel();
-		}
-		sympoint++;
-		--n;
-	}
-}
-/*
- This function will output all the referenced externals
- and entry points into the object file
- */
-relsyms() {
-	int n;
-
-	n = nssymbols;
-	sympoint = symtbl;
-	while (n > 0) {
-		/* Entry points only: externals are emitted by xref_emit() as
-		 * explicit grouped reference lists (XREFS scheme). */
-		if (sympoint->symflg & ENTBIT) {
-			item  = EPOINT;
-			type  = PREL;
-			field = sympoint->symvalu;
-			memcpy(symbol, sympoint->symname, SYMLEN);
-			putrel();
-		}
-		sympoint++;
-		--n;
-	}
-	xref_emit();        /* emit grouped EXT "XREFS" reference lists */
 }
 /*--------------------------------------------------------
  new rel section

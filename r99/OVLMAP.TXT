@@ -1,0 +1,34 @@
+# R99 overlay map - read by link99 -Y (3.10.4 or later) when R99.EXE is
+# built.  link99 places each module on its page and builds OVL_TABLE and
+# the resident thunks; nothing else declares them.
+#
+#   module      page  overlay  entries
+#
+# IDs follow first appearance: SYM=1, HOT=2, COLD=3.  R99OVL.A99 maps SYM
+# by its ID; the build checks the table link99 prints.  Pages are per
+# segment: 8/2 (OVL_TOK) and C/2 (OVL_SYMC) are different RAM.
+#
+# SYM: the symbol table, >C000-DFFF, mapped once by symmap() and never
+# entered as code.  D pages 2..11 hold the shell's internal commands
+# (DIR..COPY) and must never be written; D page 1 is the shell's spare
+# page for a .COM run, unused while an EXE runs (LINK99 uses C/1 the
+# same way).
+OVL_SYMC      2   SYM      -
+OVL_SYMD      1   SYM      -
+guest SYM
+#
+# HOT: what every source line needs - the item scanner, lines, opcodes,
+# symbols, the listing line, expressions and object output.  Mapped for
+# nearly the whole run, so a call into it takes OVCALL's fast path.
+OVL_TOK       2   HOT      getitem getname
+OVL_LINE      2   HOT      getlin getopcod lineout slookup addsym symcmp sortsym source_rewind
+OVL_EVAL      2   HOT      eval
+OVL_REL       2   HOT      putrel putabs putabs2 relout xref_reset
+#
+# COLD: once-per-run and once-per-module work - the command line, the
+# statistics and symbol listing, fopen/fclose, INCLUDE, the module
+# header and symbol records.  OVCALL maps HOT back when one returns.
+OVL_START     3   COLD     setfiles p1dump finish
+OVL_IO        3   COLD     fopen fclose delete
+OVL_INC       3   COLD     include_source relhead relsyms
+window 8-13

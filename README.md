@@ -7,14 +7,15 @@ compile, assemble, link and run programs without a PC.
 | Tool | Runs on the SBC as | What it does | Source |
 |---|---|---|---|
 | SMALLC99 | `SMALLC99.EXE` | Small-C compiler with structs, unions and multi-dimensional arrays | [SmallC99-TMS99105-Native-C-Compiler](https://github.com/AlexanderAdelAU/SmallC99-TMS99105-Native-C-Compiler) |
-| SBCR99 | `R99.COM` | Relocating assembler: `.A99` → `.R99` | [`r99/`](r99/) |
+| SBCR99 | `R99.EXE` | Relocating assembler: `.A99` → `.R99` (paged EXE, 409-entry symbol table) | [`r99/`](r99/) |
 | SBC LINK99 | `LINK99.EXE` | Linker: `.R99` + libraries → `.COM`, or a paged `.EXE` with overlays (`-P`, `-Y` overlay map) | [`link99/`](link99/) |
 | FileEdit | `FILEEDIT.EXE` | Full-screen VT100/ANSI text editor | [`fileedit/`](fileedit/) |
 | UNPACK | `UNPACK.COM` | Unpacks a PACK99 archive: many files in one XMODEM transfer (packed on Windows by `pack99.ps1`) | [`pack99/`](pack99/) |
 
 Ready-built copies of the first four are in [`bin/`](bin/), built from the
-current sources (28 Nov 2026). `R99.COM` is the September build: its sources
-have not changed since.
+current sources (28 Nov 2026). `R99.COM` there is the September build of the
+old flat assembler; the sources now build `R99.EXE` (see [`r99/`](r99/)), which
+replaces it at the next refresh.
 
 ---
 
@@ -32,7 +33,7 @@ Stage 1 – on Windows, with the cross toolchain
   smallcp.exe ─► r99.exe ─► link99.exe
        │
        ▼  builds
-  SMALLC99.EXE   R99.COM   LINK99.EXE   FILEEDIT.EXE
+  SMALLC99.EXE   R99.EXE   LINK99.EXE   FILEEDIT.EXE
 
 Stage 2 – on the SBC4, with the native toolchain
   copy those files to the SBC, then:
@@ -49,7 +50,7 @@ Once Stage 1 has produced the native tools, they run independently of the cross 
 
 ## Stage 2 – using the tools on the SBC
 
-Copy `SMALLC99.EXE`, `R99.COM`, `LINK99.EXE` and `FILEEDIT.EXE` to the SBC, together with the
+Copy `SMALLC99.EXE`, `R99.EXE`, `LINK99.EXE` and `FILEEDIT.EXE` to the SBC, together with the
 run-time library `IOLIB99.LIB` and its index `IOLIB99.NDX` (in the SmallC99 repository's `lib/`
 folder). Then:
 
