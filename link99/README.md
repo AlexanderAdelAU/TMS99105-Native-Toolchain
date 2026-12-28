@@ -18,6 +18,7 @@ The development method deliberately follows the successful FileEdit project: beg
 - `-Ymap` reads the same OVL99 overlay map as the Windows `link99 -Y` (module page overlay entries; `pub=routine`; `:tail`; `guest`; `window`), places the map modules, renames published entries `~name`, and writes `OVL_TABLE` and the thunks itself (no `OVLGLUE.R99`), with the same checks. Not on the SBC: page spans (`lo-hi`). Limits: 36 modules, 24 overlays, 40 entries.
 - `EXT+offset` references (`@OVL_TABLE+2`) keep their offset (up to 32 per program).
 - An absolute entry point (R99 `ENT` of an `EQU` constant) resolves to its value, as in the Windows `link99` 3.10.5. It used to get the module base added.
+- An external reference in the very first word of the image (the first module's first word, e.g. `WORD foo` there) stops the link with `- External reference in the first word of NAME`: the reference chain uses 0 as its end, so that word could not be patched and used to be left unpatched without a message. SmallC output starts with `STWP`, so it never hits this; an assembly module put first needs a non-reference first word.
 - Tests (each makes a Windows reference from the same arguments):
   - `tests/paged`: a `-P` overlay, `LINK99 @T2.LNK` with a CTEST of your own.
   - `tests/ovly`: the OVL99 hello demo with `-Y` (`make_test_ovly.ps1`, then `LINK99 @HELLO.LNK` and `HELLO`).

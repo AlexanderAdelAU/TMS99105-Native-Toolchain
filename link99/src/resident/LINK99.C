@@ -568,6 +568,8 @@ load() {
 
       case  CHAIN: if(!xrsym) error("- CHAIN without XCHAIN");
                    field = pglin(field);
+                   if(!field)	/* 0 ends a chain: it cannot be a slot */
+                     error2("- External reference in the first word of ", modname);
                    ovf = codegetw(field);	/* EXT+n: the n */
                    if(ovf) xadd(field, ovf);
                    codeputw(field, getint(xrsym + VAL));
