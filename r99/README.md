@@ -71,11 +71,16 @@ R99 is built as `R99.EXE`, like SMALLC99, LINK99 and FileEdit, instead of the fl
   host `smallcp`, `r99` and `link99` built by SmallC99's `tools/build_smallc99.sh`. It reads
   `make_R99_SBC.ps1`'s module lists, so the two stay in step.
 
-### Known problems (not changed here)
+### `EXT`, `ENT` and `WORD` checks
 
-- **`WORD` of an external symbol:** R99 records the reference one word early, so the
-  linker patches the word before it, and the `WORD` itself stays 0. For example,
-  `EXT foo` / `W1: WORD foo` puts the reference at `W1-2`. Instruction operands
-  (`B @foo`, `LI R1,foo`) are correct.
-- **A name that is both `EXT` and `ENT`** in one module gets a garbage reference
-  chain (`vfind` in FileEdit's `OVL_VIEW`).
+- **`WORD` of an external symbol** now records the reference at the word itself
+  (`EXT foo` / `W1: WORD foo` / `WORD 1,foo`). It used to be one word early, so the
+  linker patched the word before and the `WORD` stayed 0. Instruction operands
+  (`B @foo`, `LI R1,foo`) were always right.
+- **`ENT` of a name no label defines** is a `U` error. It used to export the name
+  silently with the value 0.
+- **A name that is both `EXT` and `ENT`** is an `M` error, in either order. It used to
+  get a garbage reference chain. FileEdit's `OVL_VIEW.C` declared `extern vfind();` and
+  then defined `vfind()`; the `extern` line is removed.
+- Still to do: `ENT` of an `EQU` constant gives a false `M` on the `EQU` line, and the
+  entry is exported as relocatable, so the linker adds the module base to it.

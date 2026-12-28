@@ -93,11 +93,12 @@ asmline() {
 				if (pass == 1) {
 					if (addsym(label)) {
 						sympoint->symvalu = pc;
-						sympoint->symflg |= RELBIT;
+						sympoint->symflg |= (RELBIT | DEFBIT);
 						if ((opattr & PSOP) && opcode == 0x000A)
 							sympoint->symname[1] |= 0x80;
 					} else {
 						sympoint->symvalu = pc;
+						sympoint->symflg |= DEFBIT;	/* ENT checks it */
 						if ((sympoint->symflg & ENTBIT) == 0
 								&& symcmp(sympoint->symname, progname) != 0)
 							sympoint->symflg |= DUPBIT;
@@ -241,11 +242,22 @@ char *label;
 		return;
 
 	case 3: /* WORD	*/
-		while ((c = getitem(&t, SMALST)) != END_LIN) {
+		/* Count each word BEFORE its item is read, as the instruction
+		 * operands do: getitem() records an EXT symbol's reference at
+		 * pc + nbytes - 2, which must be the word being filled.  Items
+		 * that fill no word (a separating comma, END_LIN, a bad item)
+		 * give the count back. */
+		while (1) {
+			nbytes += 2;
+			if ((c = getitem(&t, SMALST)) == END_LIN) {
+				nbytes -= 2;
+				return;
+			}
 			switch (c) {
 			case COMMA:
 				if (cflag == TRUE) {
 					cflag = FALSE;
+					nbytes -= 2;
 					break;
 				}
 				/* REL Code */
@@ -254,10 +266,10 @@ char *label;
 				item = ABS;
 				field = 0;
 				putabs();
-				nbytes += 2;
 				break;
 
 			case END_LIN:
+				nbytes -= 2;
 				return;
 
 			case OPERATR:
@@ -281,16 +293,15 @@ char *label;
 				relflg = FALSE;
 				*bptr++ = t >> 8;
 				*bptr++ = t;
-				nbytes += 2;
 				break;
 
 			default:
 				markerr('S');
+				nbytes -= 2;
 				break;
 			}
 
 		}
-		return;
 
 	case 4: /* TEXT	*/
 		while ((c = getchr(&d, SKIP)) != END_LIN) {
@@ -488,6 +499,10 @@ char *label;
 			switch (slookup(label)) {
 			case 0: /* found - get its address */
 				address = sympoint->symvalu;
+				if (sympoint->symflg & EXTBIT)
+					markerr('M');	/* both EXT and ENT */
+				else if ((sympoint->symflg & DEFBIT) == 0)
+					markerr('U');	/* no label defines it */
 				break;
 			case -1: /* not found in pass 2 - genuine error */
 			case 1:
