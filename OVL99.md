@@ -36,7 +36,7 @@ segment: page 3 behind `>8000` is not page 3 behind `>9000`.
 | 0 | common memory: vectors, the shell's workspace and FCB, the BDOS gate, the stack |
 | 1–7 (`>1000`–`>7FFF`) | the program's resident code and data, then its heap |
 | 8–B (`>8000`–`>BFFF`) | the overlay window |
-| C, D | page 0 is the shell. Page 1 is the shell's private page for a `.COM` run. **D pages 2–10 hold the shell's internal commands** (shell 6.5) and must never be written. Other C/D pages are free while an EXE runs |
+| C, D | page 0 is the shell. Page 1 is the shell's private page for a `.COM` run. **D pages 2–11 hold the shell's internal commands** (DIR to COPY) and must never be written. Other C/D pages are free while an EXE runs |
 | E, F | the BDOS and the ROM |
 
 A program with overlays is a **paged EXE**: a chain of blocks, each saying which page

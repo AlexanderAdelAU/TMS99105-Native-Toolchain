@@ -1,9 +1,11 @@
 # =============================================================================
 # make_R99_SBC.ps1
-# FLAT R99.COM BUILD - TMS99105 SBC
+# R99.EXE BUILD (OVL99 paged EXE) - TMS99105 SBC
 #
 # Project layout:
-#   .\src\       R99 C sources and R99-local headers
+#   .\src\       R99 resident C sources, R99-local headers, OVL99 glue
+#   .\src\overlays\  the overlay pages (one 4K page per module)
+#   .\OVLMAP.TXT  the overlay map link99 -Y reads
 #   .\Include\   Small-C / tool-chain headers
 #   .\Lib\       corrected I/O sources plus support objects/libraries
 #   .\toolchain\ authoritative Windows-hosted cross tools
@@ -13,23 +15,31 @@
 #   and the complete build is performed there.
 #
 # Target output:
-#   .\build\R99.COM
+#   .\build\R99.EXE
 #
 # R99.c contains main() and is compiled WITHOUT -M.
 # All other R99 C modules are compiled WITH -M.
 #
-# ONE R99DATA MODULE OWNS SHARED STORAGE
-# NO OVERLAYS
-# FINAL R99.COM IS COPIED TO THE SBC MONITOR PROJECT
+# ONE R99DATA MODULE OWNS SHARED STORAGE: overlay modules hold no data.
+# OVERLAYS (OVLMAP.TXT):
+#   SYM   C/2 D/1          the symbol table at >C000 (guest, no code)
+#   HOT   8/2 9/2 A/2 B/2  what every line needs: scanner, lines and
+#                          symbols, expressions, object output
+#   COLD  8/3 9/3 A/3      command line, statistics, fopen/fclose, INCLUDE,
+#                          module header and symbol records
+# link99 must be 3.10.3 or later (-Y, pages per segment).
+# FINAL R99.EXE IS COPIED TO THE SBC MONITOR PROJECT
 # =============================================================================
 
 $ErrorActionPreference = "Stop"
-$BuildScriptVersion = "R99-SBC-C-STDIO-REWIND-20260919"
+$BuildScriptVersion = "R99-SBC-EXE-OVL99-20261228"
 Set-StrictMode -Version 2.0
 Set-Location -LiteralPath $PSScriptRoot
 
 $Root       = $PSScriptRoot
 $SourceDir  = Join-Path $Root "src"
+$OverlayDir = Join-Path $SourceDir "overlays"
+$OverlayMap = Join-Path $Root "OVLMAP.TXT"
 $IncludeDir = Join-Path $Root "Include"
 $LibDir     = Join-Path $Root "Lib"
 $BuildDir   = Join-Path $Root "build"
@@ -43,16 +53,39 @@ $DeployDir  = "C:\Development-W11DEV\Eclipse Workspace\TMS99105_SBC\MONITOR"
 
 $MainModule = "R99"
 
+# Resident C modules (>1000-7FFF).
 $Modules = @(
-    "R99EVAL",
     "R99GET",
-    "R99SYMB",
     "R99TBLS",
     "mess",
     "R99DATA",
     "R99ASMLN",
-    "R99REL",
     "R99PUT"
+)
+
+# Resident assembly: the OVL99 manager and call gate, and symmap().
+$AsmModules = @(
+    "OVLMGR",
+    "OVCALL",
+    "R99OVL"
+)
+
+# Overlay C modules, one 4K page each (OVLMAP.TXT places them).  OVL_IO is
+# IOOPEN.C with an AORG in front, written into build\ by this script.
+$OverlayModules = @(
+    "OVL_TOK",
+    "OVL_LINE",
+    "OVL_EVAL",
+    "OVL_REL",
+    "OVL_START",
+    "OVL_IO",
+    "OVL_INC"
+)
+
+# Marker modules for the symbol-table pages: no bytes, only a segment.
+$MarkerModules = @(
+    "OVL_SYMC",
+    "OVL_SYMD"
 )
 
 # IOLIB99 is rebuilt from source for every R99 build.  Do not link the
@@ -60,7 +93,6 @@ $Modules = @(
 # newline and fclose semantics.
 $RuntimeModules = @(
     "IOCORE",
-    "IOOPEN",
     "IOREAD",
     "IOWRITE",
     "IOSEEK"
@@ -78,19 +110,30 @@ $Libraries = @(
 
 $RequiredSource = @(
     "R99.c",
-    "R99EVAL.c",
     "R99GET.c",
-    "R99SYMB.c",
     "R99TBLS.c",
     "mess.c",
     "R99DATA.c",
     "R99ASMLN.c",
-    "R99REL.c",
     "R99PUT.c",
     "R99CFG.h",
     "R99Ext.h",
     "R99gbl.h",
-    "REL99.h"
+    "REL99.h",
+    "OVLMGR.A99",
+    "OVCALL.A99",
+    "R99OVL.A99"
+)
+
+$RequiredOverlay = @(
+    "OVL_TOK.c",
+    "OVL_LINE.c",
+    "OVL_EVAL.c",
+    "OVL_REL.c",
+    "OVL_START.c",
+    "OVL_INC.c",
+    "OVL_SYMC.A99",
+    "OVL_SYMD.A99"
 )
 
 $RequiredRuntime = @(
@@ -208,7 +251,7 @@ function Assemble-R99 {
 
 Write-Output ""
 Write-Output "================================================"
-Write-Output "R99 FLAT COM BUILD"
+Write-Output "R99 EXE BUILD (OVL99)"
 Write-Output "SCRIPT VERSION: $BuildScriptVersion"
 Write-Output "================================================"
 Write-Output "Project: $Root"
@@ -221,6 +264,12 @@ Require-Directory $LibDir
 foreach ($name in $RequiredSource) {
     Require-File (Join-Path $SourceDir $name)
 }
+
+Require-Directory $OverlayDir
+foreach ($name in $RequiredOverlay) {
+    Require-File (Join-Path $OverlayDir $name)
+}
+Require-File $OverlayMap
 
 foreach ($name in $RequiredRuntime) {
     Require-File (Join-Path $LibDir $name)
@@ -262,7 +311,20 @@ Write-Output "Copy Lib\*     -> build\"
 Copy-Item -Path (Join-Path $LibDir "*") -Destination $BuildDir -Recurse -Force
 
 Write-Output "Copy src\*     -> build\"
-Copy-Item -Path (Join-Path $SourceDir "*") -Destination $BuildDir -Recurse -Force
+Copy-Item -Path (Join-Path $SourceDir "*.*") -Destination $BuildDir -Force
+
+Write-Output "Copy src\overlays\* -> build\"
+Copy-Item -Path (Join-Path $OverlayDir "*") -Destination $BuildDir -Force
+
+Write-Output "Copy OVLMAP.TXT -> build\"
+Copy-Item -LiteralPath $OverlayMap -Destination $BuildDir -Force
+
+# OVL_IO: the IOLIB99 open/close module as a COLD overlay page.  IOOPEN.C
+# stays the one source; only its page's AORG is put in front of it here.
+Write-Output "Write build\OVL_IO.C (AORG 09000H + IOOPEN.C)"
+$ioOpenSource = Get-Content -LiteralPath (Join-Path $BuildDir "IOOPEN.C") -Raw
+$ovlIo = "#asm`r`n`tAORG 09000H`r`n#endasm`r`n" + $ioOpenSource
+Set-Content -LiteralPath (Join-Path $BuildDir "OVL_IO.C") -Value $ovlIo -NoNewline
 
 Write-Output "Copy toolchain\*.exe -> build\"
 foreach ($tool in $Tools) {
@@ -271,13 +333,13 @@ foreach ($tool in $Tools) {
 
 # Remove copied products from any previous source-tree build so stale files
 # cannot make a failed build look successful.
-foreach ($module in @($MainModule) + $Modules + $RuntimeModules) {
+foreach ($module in @($MainModule) + $Modules + $RuntimeModules + $OverlayModules) {
     Remove-Item -LiteralPath (Join-Path $BuildDir "$module.A99") -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $BuildDir "$module.R99") -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $BuildDir "$module.L99") -Force -ErrorAction SilentlyContinue
 }
 
-Remove-Item -LiteralPath (Join-Path $BuildDir "R99.COM") -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $BuildDir "R99.EXE") -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $BuildDir "link99.log") -Force -ErrorAction SilentlyContinue
 
 # Check that the corrected runtime sources/support and libraries made it into build.
@@ -293,7 +355,10 @@ foreach ($tool in $Tools) {
 $ioReadText  = Get-Content -LiteralPath (Join-Path $BuildDir "IOREAD.C") -Raw
 $ioWriteText = Get-Content -LiteralPath (Join-Path $BuildDir "IOWRITE.C") -Raw
 $ioOpenText  = Get-Content -LiteralPath (Join-Path $BuildDir "IOOPEN.C") -Raw
-$r99GetText  = Get-Content -LiteralPath (Join-Path $BuildDir "R99GET.c") -Raw
+#  source_rewind() and the INCLUDE reader are in the overlay pages now.
+$r99GetText  = (Get-Content -LiteralPath (Join-Path $BuildDir "R99GET.c") -Raw) +
+               (Get-Content -LiteralPath (Join-Path $BuildDir "OVL_LINE.c") -Raw) +
+               (Get-Content -LiteralPath (Join-Path $BuildDir "OVL_INC.c") -Raw)
 $r99PutText  = Get-Content -LiteralPath (Join-Path $BuildDir "R99PUT.c") -Raw
 
 if ($ioReadText -notmatch '(?s)if\(c == CR\).*return LF' -or
@@ -340,6 +405,10 @@ try {
         Compile-C $module
     }
 
+    foreach ($module in $OverlayModules) {
+        Compile-C $module
+    }
+
     # Rebuild the C I/O runtime from the compliant sources staged from Lib\.
     # This deliberately replaces the old precompiled iolib99.LIB path.
     foreach ($module in $RuntimeModules) {
@@ -355,7 +424,7 @@ try {
     # R99
     # -------------------------------------------------------------------------
 
-    foreach ($module in @($MainModule) + $Modules + $RuntimeModules) {
+    foreach ($module in @($MainModule) + $Modules + $RuntimeModules + $AsmModules + $OverlayModules + $MarkerModules) {
         Assemble-R99 $module
     }
 
@@ -375,7 +444,7 @@ try {
     $DrelLog = Join-Path $BuildDir "drel_dump.log"
     Remove-Item -LiteralPath $DrelLog -Force -ErrorAction SilentlyContinue
 
-    $R99Objects = @($MainModule) + $Modules + $RuntimeModules
+    $R99Objects = @($MainModule) + $Modules + $RuntimeModules + $AsmModules + $OverlayModules + $MarkerModules
 
     foreach ($module in $R99Objects) {
         $obj = Get-Item -LiteralPath (Join-Path $BuildDir "$module.R99")
@@ -409,29 +478,34 @@ try {
     # R99 depends on.  This catches an accidental return to a stale IOLIB.
     $drelText = Get-Content -LiteralPath $DrelLog -Raw
     if ($drelText -notmatch '(?im)entry:\s+fclose\b') {
-        throw "*** BUILD FAILED: rebuilt IOOPEN.R99 does not export fclose"
+        throw "*** BUILD FAILED: rebuilt OVL_IO.R99 (IOOPEN) does not export fclose"
     }
     if ($drelText -notmatch '(?im)entry:\s+lseek\b') {
         throw "*** BUILD FAILED: rebuilt IOSEEK.R99 does not export lseek"
     }
 
     # -------------------------------------------------------------------------
-    # LINK99 - one flat COM file
+    # LINK99 - one paged EXE (OVL99)
     #
-    # Proven syntax:
-    #   link99 -O0x1000 -S -M output.COM main.R99 ... libraries
+    #   link99 -O1000 -S -M -YOVLMAP.TXT R99.EXE <resident> <libraries> <overlays>
+    #
+    # The libraries come BEFORE the overlays, so every member they supply is
+    # placed below the window: a module loaded after the overlays would sit
+    # above them, and link99 refuses that.  toupper() is called only from
+    # overlay code; R99OVL.A99 references it so it is loaded resident.
     # -------------------------------------------------------------------------
 
     Write-Output ""
     Write-Output "================================================"
-    Write-Output "LINK99 - FLAT R99.COM"
+    Write-Output "LINK99 - R99.EXE"
     Write-Output "================================================"
 
     $LinkArgs = @(
-        "-O0x1000",
+        "-O1000",
         "-S",
         "-M",
-        "R99.COM",
+        "-YOVLMAP.TXT",
+        "R99.EXE",
         "R99.R99"
     )
 
@@ -439,7 +513,10 @@ try {
     $LinkArgs += $RuntimeSupport[0]
     $LinkArgs += ($RuntimeModules | ForEach-Object { "$_.R99" })
     $LinkArgs += $RuntimeSupport[1]
+    $LinkArgs += ($AsmModules | ForEach-Object { "$_.R99" })
     $LinkArgs += $Libraries
+    $LinkArgs += ($OverlayModules | ForEach-Object { "$_.R99" })
+    $LinkArgs += ($MarkerModules | ForEach-Object { "$_.R99" })
 
     Write-Output (".\link99.exe " + ($LinkArgs -join " "))
 
@@ -466,48 +543,76 @@ try {
         throw "*** BUILD FAILED: LINK99 reported a link error"
     }
 
-    Require-File ".\R99.COM"
+    if ($linkLog -notmatch 'Version 3\.(1\d|10\.([3-9]|\d\d))') {
+        throw "*** BUILD FAILED: toolchain\link99.exe must be 3.10.3 or later (-Y, pages per segment)"
+    }
 
-    $comFile = Join-Path $BuildDir "R99.COM"
-    $comSize = (Get-Item -LiteralPath $comFile).Length
+    Require-File ".\R99.EXE"
+
+    # -------------------------------------------------------------------------
+    # The overlay table link99 built, checked against what R99 depends on.
+    # R99OVL.A99 maps SYM (ID 1) and HOT (ID 2) by number, and the symbol
+    # table is at >C000 (R99CFG.h SYMBASE).
+    # -------------------------------------------------------------------------
 
     Write-Output ""
     Write-Output "================================================"
-    Write-Output "R99.COM SIZE"
+    Write-Output "OVERLAY TABLE AUDIT"
     Write-Output "================================================"
-    Write-Output ("build\R99.COM = {0} bytes (0x{1:X})" -f $comSize, $comSize)
 
-    # Paged SHELL COM window: load base >1000, first unavailable address >E000.
-    # The maximum file span is therefore >D000 bytes (>1000 through >DFFF).
-    $LoadBase = 0x1000
-    $LoadLimit = 0xE000
-    $MaxComSize = $LoadLimit - $LoadBase
-    $EndAddress = $LoadBase + $comSize
-    $LastAddress = $EndAddress - 1
-    Write-Output ("Load span: >{0:X4}->>{1:X4}  exclusive limit >{2:X4}" -f $LoadBase, $LastAddress, $LoadLimit)
-
-    if ($EndAddress -gt $LoadLimit) {
-        throw ("*** BUILD FAILED: R99.COM is 0x{0:X} bytes; maximum for >1000..<E000 is 0x{1:X}. NOT DEPLOYED." -f $comSize, $MaxComSize)
+    $rows = @{}
+    foreach ($l in ($linkLog -split "\r?\n")) {
+        $m = [regex]::Match($l, '^\s*ID\s*(\d+)\s+(\S+)\s+seg/page((?:\s+[0-9A-F]/\d+)+)')
+        if ($m.Success) {
+            $rows[$m.Groups[2].Value] = @{ Id = [int]$m.Groups[1].Value; Row = ($m.Groups[3].Value.Trim() -replace '\s+', ' ') }
+            Write-Output ("  " + $l.Trim())
+        }
     }
+    $expect = [ordered]@{
+        SYM  = @{ Id = 1; Row = "C/2 D/1" }
+        HOT  = @{ Id = 2; Row = "8/2 9/2 A/2 B/2" }
+        COLD = @{ Id = 3; Row = "8/3 9/3 A/3" }
+    }
+    foreach ($k in $expect.Keys) {
+        if (-not $rows.ContainsKey($k)) { throw "*** BUILD FAILED: link99 built no overlay $k" }
+        if ($rows[$k].Id -ne $expect[$k].Id) { throw ("*** BUILD FAILED: {0} is ID {1}, R99OVL.A99 expects {2}" -f $k, $rows[$k].Id, $expect[$k].Id) }
+        if ($rows[$k].Row -ne $expect[$k].Row) { throw ("*** BUILD FAILED: {0} maps {1}, expected {2}" -f $k, $rows[$k].Row, $expect[$k].Row) }
+    }
+
+    # Page budget: each overlay module must fit its 4K page.
+    foreach ($ov in $OverlayModules) {
+        $m = [regex]::Match($linkLog, ('(?im)^\s*([0-9A-F]+) Code Bytes at\s+\S+\s+\S+\s+{0}\s*$' -f $ov))
+        if (-not $m.Success) { throw "*** BUILD FAILED: link99 listed no size for $ov" }
+        $used = [Convert]::ToInt32($m.Groups[1].Value, 16)
+        Write-Output ("  {0,-10} used {1,4}  free {2,4}" -f $ov, $used, (0x1000 - $used))
+        if ($used -gt 0x1000) { throw "*** BUILD FAILED: $ov exceeds its 4K page" }
+    }
+
+    $exeFile = Join-Path $BuildDir "R99.EXE"
+    $exeSize = (Get-Item -LiteralPath $exeFile).Length
+
+    Write-Output ""
+    Write-Output ("build\R99.EXE = {0} bytes (0x{1:X})" -f $exeSize, $exeSize)
 
     if (-not (Test-Path -LiteralPath $DeployDir -PathType Container)) {
         throw "*** BUILD FAILED: deploy directory does not exist: $DeployDir"
     }
 
-    $deployFile = Join-Path $DeployDir "R99.COM"
-    Copy-Item -LiteralPath $comFile -Destination $deployFile -Force
+    $deployFile = Join-Path $DeployDir "R99.EXE"
+    Copy-Item -LiteralPath $exeFile -Destination $deployFile -Force
 
     $deploySize = (Get-Item -LiteralPath $deployFile).Length
-    if ($deploySize -ne $comSize) {
-        throw "*** BUILD FAILED: deployed R99.COM size does not match build output"
+    if ($deploySize -ne $exeSize) {
+        throw "*** BUILD FAILED: deployed R99.EXE size does not match build output"
     }
 
     Write-Output ""
     Write-Output "================================================"
-    Write-Output "R99 FLAT COM BUILD SUCCESSFUL"
+    Write-Output "R99.EXE BUILD SUCCESSFUL"
     Write-Output "================================================"
-    Write-Output ("Built:    {0} bytes  {1}" -f $comSize, $comFile)
+    Write-Output ("Built:    {0} bytes  {1}" -f $exeSize, $exeFile)
     Write-Output ("Deployed: {0} bytes  {1}" -f $deploySize, $deployFile)
+    Write-Output "An old R99.COM on the SBC would be run in place of R99.EXE: ERA it."
     Write-Output ""
 }
 finally {

@@ -2,6 +2,10 @@
 ** mess.c -- message functions
 */
 
+#include "R99CFG.h"
+#include "R99gbl.h"
+#include "R99Ext.h"
+
 /* Print a literal string without adding a newline. */
 putls(str)
 char *str;
@@ -71,5 +75,44 @@ unsigned count;
 {
 	while(count--)
 		*dest++ = value;
+}
+
+/*  markerr() came from R99EVAL.c and wipeout() from R99SYMB.c: both are
+    called from everywhere, so they stay resident.  */
+
+/*
+ Function to mark up an error in the line if one isn't
+ already marked up.  The error code letter comes in
+ through letter.
+ */
+
+markerr(letter)
+char letter;
+{
+	if (errcode == ' ') {
+		errcode = letter;
+		errcount++;
+	}
+}
+
+/*  Abort an assembly with an explanatory message.
+
+    Any object written so far is discarded.  exit() closes open units,
+    so without this a truncated .R99 is left on the disc looking like a
+    real one - LINK99 then reports only "Abnormal End of REL File",
+    which is a long way from the actual cause.  */
+wipeout(reason)
+char *reason;
+{
+    putls(reason);
+
+    if (hexbuf.fd > 0) {
+        fclose(hexbuf.fd);
+        hexbuf.fd = 0;
+        if (objname[0])
+            delete(objname);
+    }
+
+    exit(-1);
 }
 

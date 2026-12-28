@@ -1,0 +1,46 @@
+; R99OVL.A99 -- R99's own OVL99 glue
+;
+; symmap() is called once, at start-up, before anything else maps:
+;
+;   - It maps overlay SYM, the symbol table pages C/2 and D/1
+;     (OVLMAP.TXT), a guest with no code.  Nothing else maps segments C or
+;     D, so symtbl at >C000 stays valid for the whole run, and so do the
+;     symbol pointers that symptr[] and the XREF chains keep.
+;   - It maps overlay HOT, so HOT owns the window from the start.  OVCALL
+;     maps the caller's owner back when a call returns; if the first COLD
+;     call (setfiles) came while nothing owned the window, COLD would be
+;     left as owner, and every later call into HOT would take a full
+;     frame and map COLD back afterwards.
+;
+; IDs follow first appearance in the map: SYM is 1 and HOT 2.  The build
+; checks them against the linker's table.
+
+	DXOP	CALL,6
+	DXOP	RET,7
+
+R1	EQU	1
+
+SYMID	EQU	1
+HOTID	EQU	2
+
+	EXT	OVLMGR
+	EXT	toupper
+
+
+symmap:
+	LI	R1,SYMID
+	CALL	@OVLMGR
+	LI	R1,HOTID
+	CALL	@OVLMGR
+	RET
+
+; toupper() is called only from overlay code (bbsearch, getname).  A library
+; routine that only overlays reference is loaded after them, above the
+; window, and link99 refuses it; this reference makes the library search,
+; which comes before the overlays on the link line, load it resident.
+; Never executed.  (An instruction operand, not a WORD: r99 records a WORD's
+; external reference one word early.)
+TOUPR:	B	@toupper
+
+	ENT	symmap
+	END

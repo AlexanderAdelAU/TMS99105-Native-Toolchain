@@ -1,0 +1,8 @@
+; OVL_SYMD.A99 -- marker for overlay SYM, segment D (>D000), page 1
+; Holds no bytes.  D pages 2..11 are the shell's internal commands (DIR
+; to COPY) and must never be written.  Page 1 is the shell's spare page
+; for a .COM run, unused while an EXE runs.
+	AORG	0D000H
+SYMD:
+	ENT	SYMD
+	END
